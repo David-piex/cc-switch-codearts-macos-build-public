@@ -1,0 +1,117 @@
+name: CodeArtsAgent Windows x64
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_repository:
+        description: Repository containing the CodeArtsAgent source
+        required: true
+        default: David-piex/cc-switch-codearts-macos-build
+      source_ref:
+        description: Source branch or tag to build
+        required: true
+        default: codeartsagent-4.0.50-build
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codearts-windows-${{ github.ref }}-${{ inputs.source_ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: source
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.source_repository }}
+          ref: ${{ inputs.source_ref }}
+          token: ${{ secrets.SOURCE_REPO_TOKEN }}
+          path: source
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.12.3
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: source/pnpm-lock.yaml
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.95
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: source/src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Windows packages
+        shell: pwsh
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: "0"
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: |
+          $ErrorActionPreference = "Stop"
+          pwsh -NoProfile -ExecutionPolicy Bypass `
+            -File scripts/build-codearts-windows.ps1 `
+            -OutputDirectory release/windows-x64
+
+      - name: Verify Windows packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $assets = Get-ChildItem release/windows-x64 -File |
+            Where-Object Name -match "^CC-Switch-CodeArts-$version-Windows-x64"
+          if ($assets.Count -ne 4) {
+            throw "Expected four Windows release files, found $($assets.Count)."
+          }
+          foreach ($entry in @(
+            "cc-switch.exe",
+            "portable.ini",
+            "codeartsagent/node/node.exe",
+            "codeartsagent/dist/lib/account-quota.js"
+          )) {
+            $zip = Get-ChildItem release/windows-x64 -Filter "*-portable.zip"
+            $archive = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
+            try {
+              if ($null -eq $archive.GetEntry($entry)) {
+                throw "Portable ZIP is missing $entry."
+              }
+            } finally {
+              $archive.Dispose()
+            }
+          }
+          & "src-tauri/resources/codeartsagent/node/node.exe" --version
+          if ($LASTEXITCODE -ne 0) {
+            throw "Bundled Node runtime failed to start."
+          }
+
+      - name: Upload Windows packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: codearts-windows-x64
+          path: |
+            source/release/windows-x64/CC-Switch-CodeArts-*-Windows-x64*
+            source/release/windows-x64/SHA256SUMS-*-Windows-x64.txt
+          if-no-files-found: error
+          retention-days: 7
