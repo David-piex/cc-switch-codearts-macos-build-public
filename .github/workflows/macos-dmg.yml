@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: David-piex/cc-switch-codearts-macos-build
-          ref: codeartsagent-4.0.50-build
+          ref: 2a45299545a35792ce77dfc3310b73afcd463100
           token: ${{ secrets.SOURCE_REPO_TOKEN }}
           path: source
 
@@ -102,6 +102,10 @@ jobs:
           codesign --force --deep --sign - "$stage/CC Switch.app"
           codesign --verify --deep --strict --verbose=2 "$stage/CC Switch.app"
           hdiutil create -volname "CC Switch" -srcfolder "$stage" -ov -format UDZO "$dmg"
+          /usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$stage/CC Switch.app/Contents/Info.plist" | grep -Fx "$version"
+          lipo -verify_arch "${{ matrix.arch == 'x64' && 'x86_64' || 'arm64' }}" "$stage/CC Switch.app/Contents/MacOS/cc-switch"
+          test -n "$(find "$stage/CC Switch.app/Contents/Resources" -name official-desktop-patch.js -exec grep -l 'const PATCH_VERSION = 15;' {} +)"
+          hdiutil verify "$dmg"
           shasum -a 256 "$dmg" | tee "$dmg.sha256"
 
       - name: Upload DMG
