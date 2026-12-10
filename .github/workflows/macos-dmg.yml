@@ -18,6 +18,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - target: aarch64-apple-darwin
+            arch: arm64
+            runner: macos-26
+            node_arch: arm64
           - target: x86_64-apple-darwin
             arch: x64
             runner: macos-15-intel
@@ -30,7 +34,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: David-piex/cc-switch-codearts-macos-build
-          ref: 9ad8c3eccc712980c9fd96f9b05b28e8b9afe6f4
+          ref: ae5f7e8d52077c83b5537e48f554283edf600e85
           token: ${{ secrets.SOURCE_REPO_TOKEN }}
           path: source
 
@@ -121,6 +125,7 @@ jobs:
           lipo -archs "$binary" | grep -Fx "$expected_arch"
           lipo -archs "$stage/CC Switch.app/Contents/Resources/codeartsagent/node/node" | grep -Fx "$expected_arch"
           test -n "$(find "$stage/CC Switch.app/Contents/Resources" -name official-desktop-patch.js -exec grep -l 'const PATCH_VERSION = 20;' {} +)"
+          grep -Fq 'options.syncDesktopState === false' "$stage/CC Switch.app/Contents/Resources/codeartsagent/dist/lib/official-desktop-patch.js"
           grep -Fq 'async function writeDesktopConfigWithoutRestart' "$stage/CC Switch.app/Contents/Resources/codeartsagent/dist/lib/official-desktop-patch.js"
           hdiutil verify "$dmg"
           shasum -a 256 "$dmg" | tee "$dmg.sha256"
