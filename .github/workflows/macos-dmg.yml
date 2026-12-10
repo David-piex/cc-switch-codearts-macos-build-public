@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: David-piex/cc-switch-codearts-macos-build
-          ref: 2678e14503d031e166f48f7f3633824d8ed516b7
+          ref: 9ad8c3eccc712980c9fd96f9b05b28e8b9afe6f4
           token: ${{ secrets.SOURCE_REPO_TOKEN }}
           path: source
 
@@ -115,7 +115,7 @@ jobs:
           expected_arch="${{ matrix.arch == 'x64' && 'x86_64' || 'arm64' }}"
           lipo -archs "$binary" | grep -Fx "$expected_arch"
           lipo -archs "$stage/CC Switch.app/Contents/Resources/codeartsagent/node/node" | grep -Fx "$expected_arch"
-          test -n "$(find "$stage/CC Switch.app/Contents/Resources" -name official-desktop-patch.js -exec grep -l 'const PATCH_VERSION = 15;' {} +)"
+          test -n "$(find "$stage/CC Switch.app/Contents/Resources" -name official-desktop-patch.js -exec grep -l 'const PATCH_VERSION = 20;' {} +)"
           grep -Fq 'async function writeDesktopConfigWithoutRestart' "$stage/CC Switch.app/Contents/Resources/codeartsagent/dist/lib/official-desktop-patch.js"
           hdiutil verify "$dmg"
           shasum -a 256 "$dmg" | tee "$dmg.sha256"
