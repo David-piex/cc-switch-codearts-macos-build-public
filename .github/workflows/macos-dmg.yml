@@ -18,10 +18,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: aarch64-apple-darwin
-            arch: arm64
-            runner: macos-26
-            node_arch: arm64
           - target: x86_64-apple-darwin
             arch: x64
             runner: macos-15-intel
@@ -77,11 +73,20 @@ jobs:
           mkdir -p "$runtime_dir"
           rm -f "$runtime_dir/node.exe"
           archive="$RUNNER_TEMP/node-${NODE_VERSION}-darwin-${NODE_ARCH}.tar.gz"
-          curl -fsSL "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-darwin-${NODE_ARCH}.tar.gz" -o "$archive"
-          tar -xzf "$archive" -C "$RUNNER_TEMP"
-          extracted="$RUNNER_TEMP/node-${NODE_VERSION}-darwin-${NODE_ARCH}"
-          cp "$extracted/bin/node" "$runtime_dir/node"
-          cp "$extracted/LICENSE" "$runtime_dir/LICENSE"
+          if curl --retry 2 --retry-delay 2 --connect-timeout 10 -fsSL "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-darwin-${NODE_ARCH}.tar.gz" -o "$archive"; then
+            tar -xzf "$archive" -C "$RUNNER_TEMP"
+            extracted="$RUNNER_TEMP/node-${NODE_VERSION}-darwin-${NODE_ARCH}"
+            cp "$extracted/bin/node" "$runtime_dir/node"
+            cp "$extracted/LICENSE" "$runtime_dir/LICENSE"
+          else
+            package="node-darwin-${NODE_ARCH}"
+            version="${NODE_VERSION#v}"
+            archive="$(npm pack "${package}@${version}" --registry=https://registry.npmjs.org --pack-destination "$RUNNER_TEMP" --silent)"
+            npm_stage="$(mktemp -d "$RUNNER_TEMP/node-npm.XXXXXX")"
+            tar -xzf "$RUNNER_TEMP/$archive" -C "$npm_stage"
+            cp "$npm_stage/package/bin/node" "$runtime_dir/node"
+            cp "$npm_stage/package/LICENSE" "$runtime_dir/LICENSE"
+          fi
           chmod +x "$runtime_dir/node"
           "$runtime_dir/node" --version
 
